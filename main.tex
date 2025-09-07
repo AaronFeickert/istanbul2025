@@ -1,0 +1,366 @@
+\documentclass[aspectratio=169]{beamer}
+
+\usepackage{array}
+\usepackage{tikz}
+
+\usetikzlibrary{arrows.meta}
+
+\definecolor{dark}{HTML}{4D4D4D}
+\definecolor{text}{RGB}{248, 248, 242}
+
+\setbeamercolor{normal text}{fg=text, bg=dark}
+\setbeamercolor{title}{fg=text, bg=dark!90}
+\setbeamercolor*{titlelike}{use=normal text}
+\setbeamercolor*{frametitle}{use=normal text, bg=dark!80}
+\setbeamercolor*{item}{fg=dark!50}
+
+\setbeamertemplate{footline}[frame number]
+\beamertemplatenavigationsymbolsempty
+
+\title{From Theory to Practice}
+\subtitle{Making Cryptography Play Nicely with Bitcoin}
+\author{Aaron Feickert, Ph.D.}
+\date{bitcoin++ \\ 5 September 2025}
+
+\begin{document}
+
+\frame{\titlepage}
+
+
+\begin{frame}{Acknowledgments and disclaimer}
+\begin{table}
+    \centering
+    \begin{tabular}{>{\arraybackslash}m{40px} >{\arraybackslash}m{320px}}
+        \includegraphics[width=30px]{images/alpen.png} & The author is Research Engineering Lead at \textbf{Alpen Labs}. \\~\\
+    \end{tabular}
+\end{table}
+
+	The material in this presentation is for informational use only, has not undergone formal external review, and does not constitute professional or legal advice of any kind.
+\end{frame}
+
+
+\begin{frame}
+    \begin{center}
+        \Huge How do we perform incentivized computation efficiently?
+    \end{center}
+\end{frame}
+
+
+\begin{frame}{Problems}
+Bitcoin lets us do this by conditioning a payout on the result of a computation, but it admits limitations.
+
+\begin{table}
+    \centering
+    \begin{tabular}{>{\arraybackslash}m{40px} >{\arraybackslash}m{320px}}
+        \includegraphics[width=30px]{images/link.png} & It is challenging to link sets of transactions into a graph. \\
+        \includegraphics[width=30px]{images/script.png} & Transaction sizes are limited for relay and consensus. \\
+        \includegraphics[width=30px]{images/masks.png} & Script provides limited expressivity, so complex operations can quickly bloat size. \\
+        \includegraphics[width=30px]{images/key.png} & There are few cryptographic operations, and they are fairly inflexible. \\
+    \end{tabular}
+\end{table}
+
+We need any solution to be compatible with and mindful of these limitations.
+\end{frame}
+
+
+\begin{frame}{Some ideas}
+Assume we want to condition a bitcoin payout verifiably on the result of a computation.
+How can we do it? \\~\\
+
+\begin{itemize}
+    \item Perform the computation in script.
+    \item Prove the computation is correct, and verify the proof in script.
+    \item Prove the computation is correct, and optimistically reason about the proof in script.
+    \item Prove the computation is correct, optimistically reason about the proof locally, and use the verification result in script.
+\end{itemize}
+
+\begin{table}
+    \centering
+    \begin{tabular}{>{\arraybackslash}m{40px} >{\arraybackslash}m{320px}}
+        \includegraphics[width=30px]{images/alpen.png} & Alpen needs the computation to perform complex logic about bridge operations.
+        But it's a general problem.
+    \end{tabular}
+\end{table}
+\end{frame}
+
+
+\begin{frame}{Direct computation}
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (script) {\includegraphics[width=40px]{images/script.png}};
+        \node [rectangle,left=100px,above=10px,at=(script.west)] (private) {Private inputs};
+        \node [rectangle,left=100px,below=10px,at=(script.west)] (public) {Public inputs};
+        \node [rectangle,right=100px,above=10px,at=(script.east)] (payout) {\includegraphics[width=40px]{images/money.png}};
+        \node [rectangle,right=100px,below=10px,at=(script.east)] (slash) {\includegraphics[width=40px]{images/x.png}};
+    
+        \draw [-{Latex[scale=1.5]}] (private) -- (script);
+        \draw [-{Latex[scale=1.5]}] (public) -- (script);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (slash);
+       
+    \end{tikzpicture}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}{Direct computation}
+We perform the entire computation in script. \\~\\
+
+\begin{enumerate}
+    \item Provide all computation inputs in a transaction.
+    \item Use script logic to execute the computation.
+    \item Check the computation result in script.
+    \item Condition the payout on the result. \\~\\
+\end{enumerate}
+
+This is fine for very simple operations, but script expressivity and size are limited by protocol rules. \\~\\
+
+Even if it can be done, the size of the transaction scales with the input and computation complexity.
+\end{frame}
+
+
+\begin{frame}{On-chain proof verification}
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (script) {\includegraphics[width=40px]{images/script.png}};
+        \node [rectangle,left=30px,at=(script.west)] (proof) {\includegraphics[width=40px]{images/proof.png}};
+        \node [rectangle,left=100px,above=10px,at=(proof.west)] (private) {Private inputs};
+        \node [rectangle,left=100px,below=10px,at=(proof.west)] (public) {Public inputs};
+        \node [rectangle,right=100px,above=10px,at=(script.east)] (payout) {\includegraphics[width=40px]{images/money.png}};
+        \node [rectangle,right=100px,below=10px,at=(script.east)] (slash) {\includegraphics[width=40px]{images/x.png}};
+    
+        \draw [-{Latex[scale=1.5]}] (private) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) to [out=330, in=210] (script);
+        \draw [-{Latex[scale=1.5]}] (proof) -- (script);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (slash);
+    \end{tikzpicture}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}{On-chain proof verification}
+We verify a proof of computation using script. \\~\\
+
+\begin{enumerate}
+    \item Locally generate a proof that the computation is correct.
+    \item Provide public computation inputs and the proof in a transaction.
+    \item Use script logic to verify the proof.
+    \item Check the verification result in script.
+    \item Condition the payout on the verification result. \\~\\
+\end{enumerate}
+
+This can result in smaller input, but we still need to provide the proof.
+While the verification complexity can be constant, it is functionally impossible to perform it given protocol rules.
+\end{frame}
+
+
+\begin{frame}{Optimistic on-chain proof reasoning}
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (script) {\includegraphics[width=40px]{images/script.png}};
+        \node [rectangle,left=30px,at=(script.west)] (proof) {\includegraphics[width=40px]{images/proof.png}};
+        \node [rectangle,left=10px,above=50px,at=(proof.west)] (private) {Private inputs};
+        \node [rectangle,left=10px,below=50px,at=(proof.west)] (public) {Public inputs};
+        \node [rectangle,left=30px,at=(proof.west)] (challenge) {\includegraphics[width=40px]{images/challenge.png}};
+        \node [rectangle,right=100px,above=10px,at=(script.east)] (payout) {\includegraphics[width=40px]{images/money.png}};
+        \node [rectangle,right=100px,below=10px,at=(script.east)] (slash) {\includegraphics[width=40px]{images/x.png}};
+    
+        \draw [-{Latex[scale=1.5]}] (private) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) to [out=330, in=210] (script);
+        \draw [-{Latex[scale=1.5]},dashed] (challenge) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (proof) -- (script);
+        \draw [-{Latex[scale=1.5]},dashed] (challenge) to [out=30, in=150] (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (script) -- (slash);
+    \end{tikzpicture}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}{Optimistic on-chain proof reasoning}
+We only reason about a proof of computation using script if the computation is challenged. \\~\\
+
+\begin{enumerate}
+    \item Locally generate a proof that the computation is correct.
+    \item If not challenged, issue the payout.
+    \item If challenged, provide public computation inputs and the proof in a transaction.
+    \item The challenger uses script logic to reason about proof verification.
+    \item Condition the payout on the challenge result. \\~\\
+\end{enumerate}
+
+This is the idea behind BitVM-style constructions.
+\end{frame}
+
+
+\begin{frame}{Can we do it?}
+The BitVM2 design uses a \textbf{chunked} Groth16 verifier in script for this purpose. \\~\\
+
+\begin{table}
+    \centering
+    \begin{tabular}{>{\arraybackslash}m{40px} >{\arraybackslash}m{320px}}
+        \includegraphics[width=30px]{images/link.png} & If the supplied proof is invalid, we don't execute a complete verification on chain.
+        Instead, we show that only one chunk of the verification logic fails.
+    \end{tabular}
+\end{table}
+
+It's built, and it works!
+But the chunks are still bulky due to complex operations. \\~\\
+
+We also require the maintenance of authenticated state between transactions to link the prover's data to the verifier.
+\end{frame}
+
+
+\begin{frame}{Maintaining authenticated state}
+One approach is \textbf{Lamport signatures}, which use bitwise hash scripts.
+
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (zero) {\includegraphics[width=40px]{images/zero.png}};
+        \node [rectangle,below=10px,at=(zero.south)] (one) {\includegraphics[width=40px]{images/one.png}};
+        
+        \node [rectangle,right=50px,at=(zero.east)] (keyzero) {\includegraphics[width=40px]{images/key.png}};
+        \node [rectangle,right=50px,at=(one.east)] (keyone) {\includegraphics[width=40px]{images/key.png}};
+        
+        \node [rectangle,right=80px,at=(keyzero.east)] (lockzero) {\includegraphics[width=40px]{images/lock.png}};
+        \node [rectangle,right=80px,at=(keyone.east)] (lockone) {\includegraphics[width=40px]{images/lock.png}};
+        
+        \path (keyzero) -- node (hashzero) {Hash} (lockzero);
+        \path (keyone) -- node (hashone) {Hash} (lockone);
+        
+        \draw [-{Latex[scale=1.5]}] (zero) -- (keyzero);
+        \draw [-{Latex[scale=1.5]}] (one) -- (keyone);
+        \draw [-{Latex[scale=1.5]}] (keyzero)--(hashzero)--(lockzero);
+        \draw [-{Latex[scale=1.5]}] (keyone)--(hashone)--(lockone);
+    \end{tikzpicture}
+\end{figure}
+
+We can make this even more efficient using \textbf{Winternitz signatures}.
+But in both cases, scripts are still large at proof scale.
+\end{frame}
+
+
+\begin{frame}{Optimistic off-chain proof reasoning}
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (circuit) {\includegraphics[width=40px]{images/computer.png}};
+        \node [rectangle,left=30px,at=(circuit.west)] (counter) {\includegraphics[width=40px]{images/tp.png}};
+        \node [rectangle,left=30px,at=(counter.west)] (proof) {\includegraphics[width=40px]{images/proof.png}};
+        \node [rectangle,left=10px,above=50px,at=(proof.west)] (private) {Private inputs};
+        \node [rectangle,left=10px,below=50px,at=(proof.west)] (public) {Public inputs};
+        \node [rectangle,left=30px,at=(proof.west)] (challenge) {\includegraphics[width=40px]{images/challenge.png}};
+        \node [rectangle,right=60px,above=10px,at=(script.east)] (payout) {\includegraphics[width=40px]{images/money.png}};
+        \node [rectangle,right=60px,below=10px,at=(script.east)] (slash) {\includegraphics[width=40px]{images/x.png}};
+    
+        \draw [-{Latex[scale=1.5]}] (private) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (public) to [out=330, in=210] (script);
+        \draw [-{Latex[scale=1.5]},dashed] (challenge) -- (proof);
+        \draw [-{Latex[scale=1.5]}] (proof) -- (counter);
+        \draw [-{Latex[scale=1.5]}] (counter) -- (circuit);
+        \draw [-{Latex[scale=1.5]},dashed] (challenge) to [out=30, in=150] (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (circuit) -- (payout);
+        \draw [-{Latex[scale=1.5]},dashed] (circuit) -- (slash);
+    \end{tikzpicture}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}{Optimistic off-chain proof reasoning}
+We only reason about a proof of computation locally if the computation is challenged. \\~\\
+
+\begin{enumerate}
+    \item Locally generate a proof that the computation is correct.
+    \item If not challenged, issue the payout.
+    \item If challenged, provide public computation inputs and the proof in a transaction.
+    \item The challenger counters with its own counterproof in a transaction.
+    \item The prover uses off-chain logic to reason about the counterproof.
+    \item Condition the payout on the result. \\~\\
+\end{enumerate}
+
+We only need to use the result of the off-chain logic in a very simple script!
+This is the approach used in Glock (and with variants in BitVM3).
+\end{frame}
+
+
+\begin{frame}{Can we do it?}
+We use a \textbf{garbled circuit} for this. \\~\\
+
+It discloses a secret based on local computation with authenticated input.
+
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (good) {\includegraphics[width=40px]{images/thumbsup.png}};
+        \node [rectangle,below=10px,at=(zero.south)] (evil) {\includegraphics[width=40px]{images/devil.png}};
+        
+        \node [rectangle,right=50px,at=(zero.east)] (circuitgood) {\includegraphics[width=40px]{images/computer.png}};
+        \node [rectangle,right=50px,at=(one.east)] (circuitevil) {\includegraphics[width=40px]{images/computer.png}};
+        
+        \node [rectangle,right=50px,at=(keyzero.east)] (slash) {\includegraphics[width=40px]{images/key.png}};
+        \node [rectangle,right=50px,at=(keyone.east)] (payout) {\includegraphics[width=40px]{images/x.png}};
+        
+        \draw [-{Latex[scale=1.5]}] (good) -- (circuitgood);
+        \draw [-{Latex[scale=1.5]}] (evil) -- (circuitevil);
+        \draw [-{Latex[scale=1.5]}] (circuitgood) -- (slash);
+        \draw [-{Latex[scale=1.5]}] (circuitevil) -- (payout);
+    \end{tikzpicture}
+\end{figure}
+
+We need to make sure this works cryptographically with bitcoin.
+\end{frame}
+
+
+\begin{frame}{Authenticating proofs of computation}
+The challenger counterproof needs to reason about an authenticated proof of computation. \\~\\
+
+Instead of Lamport or Winternitz signatures, we can embed the proof of computation using \texttt{OP\_RETURN} data. \\~\\
+
+This is useful: \\~\\
+
+\begin{itemize}
+    \item The proof can be represented directly using byte data.
+    \item The proof data is signed as part of the embedding transaction.
+    \item The proof data is prunable.
+    \item The counterproof can extract the proof data as private input.
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}{Authenticating circuit input}
+We authenticate garbled circuit counterproof input using \textbf{adaptor signatures} (along with other local verifiable secret sharing tricks).
+
+\begin{figure}
+    \begin{tikzpicture}[thick]
+        \node [rectangle] (adaptor) {Adaptor};
+        \node [rectangle,left=40px,at=(adaptor.west)] (pk) {\includegraphics[width=40px]{images/lock.png}};
+        \node [rectangle,below=30px,at=(adaptor.south)] (signature) {Signature};
+        \node [rectangle,right=50px,below=5px,at=(adaptor.east)] (magic) {\includegraphics[width=40px]{images/magic.png}};
+        \node [rectangle,right=40px,at=(magic.east)] (sk) {\includegraphics[width=40px]{images/key.png}};
+        \node [rectangle,right=40px,at=(sk.east)] (circuit) {\includegraphics[width=40px]{images/computer.png}};
+        
+        \draw [-{Latex[scale=1.5]}] (pk) -- (adaptor);
+        \draw [-{Latex[scale=1.5]}] (adaptor) -- (magic);
+        \draw [-{Latex[scale=1.5]}] (signature) -- (magic);
+        \draw [-{Latex[scale=1.5]}] (magic) -- (sk);
+        \draw [-{Latex[scale=1.5]}] (sk) -- (circuit);
+        \draw [-{Latex[scale=1.5]},dashed] (sk) to [out=150, in=30] (pk);
+    \end{tikzpicture}
+\end{figure}
+
+We can also have the circuit input represent a window of data without bloating the signature script.
+\end{frame}
+
+
+\begin{frame}{Summing it up}
+We can perform incentivized computation on bitcoin with properties that play nicely with protocol rules, script functionality, and the ecosystem. \\~\\
+
+\begin{itemize}
+    \item Transactions are optimistically excluded from the chain.
+    \item We can move expensive computation off chain.
+    \item We can use data embedding and clever signatures to authenticate data efficiently.
+\end{itemize}
+\end{frame}
+
+\end{document}
